@@ -195,3 +195,28 @@ test('CUGIR WMS fits resource bounds before and after delayed capabilities load'
   expect((bbox[1] + bbox[3]) / 2).toBeLessThan(north);
   expect(bbox[2] - bbox[0]).toBeLessThan(20000);
 });
+
+test('attribute shadows ignore a one-pixel height difference but follow real overflow', async ({ page }) => {
+  await page.goto('/?fixture=arcgis');
+  await expect(page.locator('#ready')).toHaveText('Map loaded');
+  await page.locator('ogm-map canvas.maplibregl-canvas').click({ position: { x: 400, y: 300 } });
+  const scroller = page.locator('ogm-attributes wa-scroller');
+  const end = scroller.locator('[part="end-shadow"]');
+
+  // Reproduce the one-pixel discrepancy at fractional WebKit zoom without relying on browser-specific rounding.
+  await scroller.evaluate(el => {
+    el.style.maxHeight = `${el.querySelector('table')!.offsetHeight - 1}px`;
+  });
+  await expect(end).toHaveCount(0);
+
+  await scroller.evaluate(el => {
+    el.style.maxHeight = '32px';
+  });
+  await expect(end).toHaveCSS('opacity', '1');
+  await scroller.locator('[part="content"]').evaluate(el => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }));
+  await expect(end).toHaveCSS('opacity', '0');
+  await expect(scroller.locator('[part="start-shadow"]')).toHaveCSS('opacity', '1');
+
+  await scroller.evaluate(el => el.style.removeProperty('max-height'));
+  await expect(end).toHaveCount(0);
+});

@@ -1,4 +1,4 @@
-import { Component, Prop, State, Watch, Event, EventEmitter, h, Host } from '@stencil/core';
+import { Component, Element, Prop, State, Watch, Event, EventEmitter, h, Host } from '@stencil/core';
 import { MapGeoJSONFeature } from 'maplibre-gl';
 import Autolinker from 'autolinker';
 
@@ -32,6 +32,7 @@ type TabShowEvent = Event & { detail: { name: string } };
   shadow: true,
 })
 export class OgmAttributes {
+  @Element() el!: HTMLElement;
   @Prop() features: MapGeoJSONFeature[] = [];
   @Prop() kind?: ResourceKind;
   @Prop() requestTransform?: RequestTransform;
@@ -47,6 +48,35 @@ export class OgmAttributes {
 
   // Ignore thumbnail responses for features the user has already paged past.
   private wanted?: MapGeoJSONFeature;
+
+  private tableResize?: ResizeObserver;
+
+  connectedCallback() {
+    this.observeTable();
+  }
+
+  componentDidRender() {
+    this.observeTable();
+  }
+
+  disconnectedCallback() {
+    this.tableResize?.disconnect();
+  }
+
+  private observeTable() {
+    this.tableResize?.disconnect();
+    const scroller = this.el.shadowRoot?.querySelector('wa-scroller');
+    const table = scroller?.querySelector('table');
+    if (!scroller || !table) return;
+
+    // At fractional page zoom WebKit can report a pixel of overflow in a table that fits.
+    // Compare the rendered boxes and leave real scrolling and its shadows to Web Awesome.
+    this.tableResize = new ResizeObserver(() => {
+      scroller.withoutShadow = table.offsetHeight <= scroller.clientHeight + 1;
+    });
+    this.tableResize.observe(table);
+    this.tableResize.observe(scroller);
+  }
 
   componentWillLoad() {
     this.loadThumbnail();
